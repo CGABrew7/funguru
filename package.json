@@ -1,0 +1,15 @@
+{
+  "name": "funguru",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Fun Guru: How Deep Will You Go? A conversation card game.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
