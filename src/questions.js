@@ -2559,7 +2559,7 @@ export const QUESTIONS = [
     mode: "funny",
     depth: 1,
     question: "If your refrigerator could file a complaint about you, what would the first line say?",
-    followUp: "Would you argue the case, or quietly clean a shelf?",
+    followUp: "Would you argue the case, or clean a shelf?",
   },
   {
     id: 362,
@@ -2663,8 +2663,8 @@ export const QUESTIONS = [
     id: 376,
     mode: "funny",
     depth: 1,
-    question: "If a weather app reported your mood instead of the sky, what would today's forecast say?",
-    followUp: "What usually changes the forecast by evening?",
+    question: "If your alarm clock could roast you every morning, what would it say?",
+    followUp: "Would you hit snooze on the clock, or on the roast?",
   },
   {
     id: 377,
