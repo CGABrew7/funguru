@@ -1,6 +1,6 @@
 # Fun Guru
 
-How Deep Will You Go? is a conversation card game with 360 original questions for friends, couples, family, quiet personal reflection, young kids, and teens.
+How Deep Will You Go? is a conversation card game with 420 original questions for friends, couples, family, quiet personal reflection, young kids, teens, and funny conversation.
 
 ## Play
 

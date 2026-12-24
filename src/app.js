@@ -104,6 +104,8 @@ export function mountApp(root) {
     favorites: loadFavorites(),
     drawerOpen: false,
     shareOpen: false,
+    pickerOpen: null,
+    savedQuery: "",
     animating: false,
   };
 
@@ -172,14 +174,35 @@ export function mountApp(root) {
 
   function setMode(mode) {
     state.mode = mode;
+    state.pickerOpen = null;
     buildDeck();
     render();
   }
 
   function setDepth(depth) {
     state.depth = depth;
+    state.pickerOpen = null;
     buildDeck();
     render();
+  }
+
+  function closeOverlays() {
+    state.drawerOpen = false;
+    state.shareOpen = false;
+    state.pickerOpen = null;
+  }
+
+  function modeCardCount(modeId) {
+    if (modeId === "all") return QUESTIONS.length;
+    return QUESTIONS.filter((card) => card.mode === modeId).length;
+  }
+
+  function currentModeLabel() {
+    return MODES.find((mode) => mode.id === state.mode)?.label || "All";
+  }
+
+  function currentDepthLabel() {
+    return DEPTHS.find((depth) => depth.id === state.depth)?.label || "All depths";
   }
 
   function go(delta) {
@@ -234,8 +257,7 @@ export function mountApp(root) {
     if (!card) return;
     state.mode = card.mode;
     state.depth = "all";
-    state.drawerOpen = false;
-    state.shareOpen = false;
+    closeOverlays();
     buildDeck({ focusId: id });
     render();
   }
@@ -416,33 +438,124 @@ export function mountApp(root) {
       .join("");
   }
 
-  function renderDrawer() {
-    const saved = [...state.favorites]
+  function savedCards() {
+    return [...state.favorites]
       .map((id) => QUESTIONS_BY_ID[id])
       .filter(Boolean)
       .sort((a, b) => a.id - b.id);
+  }
 
-    const list = saved.length
-      ? saved
-          .map(
-            (card) => `
-              <button class="saved-item" type="button" data-open-saved="${card.id}">
-                <strong>Card ${card.id} · ${MODE_LABELS[card.mode]} · ${DEPTH_LABELS[card.depth]}</strong>
-                <span>${card.question}</span>
-              </button>
-            `
-          )
-          .join("")
-      : `<div class="empty-saved"><h2>No saved cards yet</h2><p>Tap Save on a question you want to keep, and it will wait here after you reload.</p></div>`;
+  function filteredSavedCards() {
+    const query = state.savedQuery.trim().toLowerCase();
+    const saved = savedCards();
+    if (!query) return saved;
+    return saved.filter((card) => {
+      const haystack = `card ${card.id} ${MODE_LABELS[card.mode]} ${DEPTH_LABELS[card.depth]} ${card.question}`.toLowerCase();
+      return haystack.includes(query);
+    });
+  }
+
+  function renderSavedItems(cards) {
+    if (!savedCards().length) {
+      return `<div class="empty-saved"><h2>No saved cards yet</h2><p>Tap Save on a question you want to keep, and it will wait here after you reload.</p></div>`;
+    }
+    if (!cards.length) {
+      return `<div class="empty-saved"><h2>No matching cards</h2><p>Try a shorter search, or clear the filter to see every saved card.</p></div>`;
+    }
+    return cards
+      .map(
+        (card) => `
+          <button class="saved-item" type="button" data-open-saved="${card.id}">
+            <strong>Card ${card.id} · ${MODE_LABELS[card.mode]} · ${DEPTH_LABELS[card.depth]}</strong>
+            <span>${card.question}</span>
+          </button>
+        `
+      )
+      .join("");
+  }
+
+  function renderDrawer() {
+    const saved = savedCards();
+    const visible = filteredSavedCards();
+    const countLabel = saved.length === 1 ? "1 saved card" : `${saved.length} saved cards`;
 
     return `
       <div class="drawer-backdrop ${state.drawerOpen ? "is-open" : ""}" data-close-drawer></div>
       <aside class="drawer ${state.drawerOpen ? "is-open" : ""}" aria-hidden="${!state.drawerOpen}" aria-label="Saved questions">
         <div class="drawer-head">
-          <h2>Saved</h2>
+          <div>
+            <h2>Saved</h2>
+            <p class="saved-count">${countLabel}</p>
+          </div>
           <button class="icon-btn" type="button" data-close-drawer aria-label="Close saved questions">${icon("close")}</button>
         </div>
-        <div class="saved-list">${list}</div>
+        ${
+          saved.length
+            ? `<label class="saved-search">
+                <span class="sr-only">Search saved cards</span>
+                <input data-saved-search type="search" placeholder="Search saved cards" value="${state.savedQuery.replace(/"/g, "&quot;")}" />
+              </label>`
+            : ""
+        }
+        <div class="saved-list">${renderSavedItems(visible)}</div>
+      </aside>
+    `;
+  }
+
+  function renderFilterButton(kind, item) {
+    const pressed = kind === "mode" ? state.mode === item.id : state.depth === item.id;
+    const attr = kind === "mode" ? `data-mode="${item.id}"` : `data-depth="${item.id}"`;
+    const count = kind === "mode" ? `<em>${modeCardCount(item.id)}</em>` : "";
+    return `
+      <button class="filter-option" type="button" ${attr} aria-pressed="${pressed}">
+        <span>${item.label}</span>
+        ${count}
+      </button>
+    `;
+  }
+
+  function renderFilters() {
+    return `
+      <section class="filters" aria-label="Deck filters">
+        <div class="filter-grids desktop-filters">
+          <div class="filter-grid mode-grid" role="group" aria-label="Modes">
+            ${MODES.map((mode) => renderFilterButton("mode", mode)).join("")}
+          </div>
+          <div class="filter-grid depth-grid" role="group" aria-label="Depth">
+            ${DEPTHS.map((depth) => renderFilterButton("depth", depth)).join("")}
+          </div>
+        </div>
+        <div class="picker-row mobile-filters">
+          <button class="picker-btn" type="button" data-open-picker="mode" aria-haspopup="dialog" aria-expanded="${state.pickerOpen === "mode"}">
+            <span>Mode</span>
+            <strong>${currentModeLabel()}</strong>
+          </button>
+          <button class="picker-btn" type="button" data-open-picker="depth" aria-haspopup="dialog" aria-expanded="${state.pickerOpen === "depth"}">
+            <span>Depth</span>
+            <strong>${currentDepthLabel()}</strong>
+          </button>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderPicker() {
+    const open = Boolean(state.pickerOpen);
+    const isMode = state.pickerOpen !== "depth";
+    const items = isMode ? MODES : DEPTHS;
+    const title = isMode ? "Choose a mode" : "Choose a depth";
+    const kind = isMode ? "mode" : "depth";
+
+    return `
+      <div class="drawer-backdrop ${open ? "is-open" : ""}" data-close-picker></div>
+      <aside class="drawer picker-sheet ${open ? "is-open" : ""}" aria-hidden="${!open}" aria-label="${title}">
+        <div class="drawer-head">
+          <h2>${title}</h2>
+          <button class="icon-btn" type="button" data-close-picker aria-label="Close ${kind} picker">${icon("close")}</button>
+        </div>
+        <div class="picker-grid ${kind}-grid" role="group" aria-label="${title}">
+          ${items.map((item) => renderFilterButton(kind, item)).join("")}
+        </div>
       </aside>
     `;
   }
@@ -491,26 +604,7 @@ export function mountApp(root) {
           </button>
         </header>
 
-        <section class="filters" aria-label="Deck filters">
-          <div class="chip-row" role="group" aria-label="Modes">
-            ${MODES.map(
-              (mode) => `
-                <button class="chip" type="button" data-mode="${mode.id}" aria-pressed="${state.mode === mode.id}">
-                  ${mode.label}
-                </button>
-              `
-            ).join("")}
-          </div>
-          <div class="chip-row depth-row" role="group" aria-label="Depth">
-            ${DEPTHS.map(
-              (depth) => `
-                <button class="chip" type="button" data-depth="${depth.id}" aria-pressed="${state.depth === depth.id}">
-                  ${depth.label}
-                </button>
-              `
-            ).join("")}
-          </div>
-        </section>
+        ${renderFilters()}
 
         <section class="stage">
           <div class="meta-row">
@@ -547,6 +641,7 @@ export function mountApp(root) {
       </div>
       ${renderDrawer()}
       ${renderShareSheet()}
+      ${renderPicker()}
       <div class="toast" role="status" aria-live="polite"></div>
     `;
 
@@ -554,17 +649,45 @@ export function mountApp(root) {
     syncUrl(card);
     const note = root.querySelector("[data-note]");
     if (note && card) note.value = loadNotes()[card.id] || "";
+    const search = root.querySelector("[data-saved-search]");
+    if (search) search.value = state.savedQuery;
     const painted = root.querySelector(".card, .complete");
     if (painted) void painted.offsetHeight;
   }
 
+  function refreshSavedList() {
+    const list = root.querySelector(".saved-list");
+    if (!list) return;
+    list.innerHTML = renderSavedItems(filteredSavedCards());
+    list.querySelectorAll("[data-open-saved]").forEach((button) => {
+      button.addEventListener("click", () => openSavedCard(Number(button.dataset.openSaved)));
+    });
+  }
+
   function bind() {
-    root.querySelectorAll(".chip-row").forEach((row) => bindChipScroll(row));
     root.querySelectorAll("[data-mode]").forEach((button) => {
       button.addEventListener("click", () => setMode(button.dataset.mode));
     });
     root.querySelectorAll("[data-depth]").forEach((button) => {
       button.addEventListener("click", () => setDepth(button.dataset.depth));
+    });
+    root.querySelectorAll("[data-open-picker]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.pickerOpen = button.dataset.openPicker;
+        state.drawerOpen = false;
+        state.shareOpen = false;
+        render();
+      });
+    });
+    root.querySelectorAll("[data-close-picker]").forEach((node) => {
+      node.addEventListener("click", () => {
+        state.pickerOpen = null;
+        render();
+      });
+    });
+    root.querySelector("[data-saved-search]")?.addEventListener("input", (event) => {
+      state.savedQuery = event.target.value;
+      refreshSavedList();
     });
     root.querySelectorAll("[data-next]").forEach((button) => {
       button.addEventListener("click", () => go(1));
@@ -576,6 +699,7 @@ export function mountApp(root) {
     root.querySelector("[data-share]")?.addEventListener("click", () => {
       state.shareOpen = true;
       state.drawerOpen = false;
+      state.pickerOpen = null;
       render();
     });
     root.querySelectorAll("[data-copy]").forEach((button) => {
@@ -595,6 +719,7 @@ export function mountApp(root) {
     root.querySelector("[data-open-drawer]")?.addEventListener("click", () => {
       state.drawerOpen = true;
       state.shareOpen = false;
+      state.pickerOpen = null;
       render();
     });
     root.querySelectorAll("[data-close-drawer]").forEach((node) => {
@@ -627,42 +752,6 @@ export function mountApp(root) {
 
     const cardEl = root.querySelector("[data-card]");
     if (cardEl) bindSwipe(cardEl);
-  }
-
-  function bindChipScroll(row) {
-    let startX = 0;
-    let startScroll = 0;
-    let dragging = false;
-    let moved = false;
-    row.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "touch") return;
-      dragging = true;
-      moved = false;
-      startX = event.clientX;
-      startScroll = row.scrollLeft;
-    });
-    row.addEventListener("pointermove", (event) => {
-      if (!dragging) return;
-      const dx = event.clientX - startX;
-      if (Math.abs(dx) < 4) return;
-      moved = true;
-      row.scrollLeft = startScroll - dx;
-    });
-    const stop = () => {
-      dragging = false;
-    };
-    row.addEventListener("pointerup", stop);
-    row.addEventListener("pointerleave", stop);
-    row.addEventListener(
-      "click",
-      (event) => {
-        if (!moved) return;
-        event.preventDefault();
-        event.stopPropagation();
-        moved = false;
-      },
-      true
-    );
   }
 
   function bindSwipe(cardEl) {
@@ -704,14 +793,13 @@ export function mountApp(root) {
   }
 
   function onKey(event) {
-    if (event.key === "Escape" && (state.drawerOpen || state.shareOpen)) {
-      state.drawerOpen = false;
-      state.shareOpen = false;
+    if (event.key === "Escape" && (state.drawerOpen || state.shareOpen || state.pickerOpen)) {
+      closeOverlays();
       render();
       return;
     }
-    if (state.drawerOpen || state.shareOpen) return;
-    if (event.target && event.target.closest && event.target.closest("textarea")) return;
+    if (state.drawerOpen || state.shareOpen || state.pickerOpen) return;
+    if (event.target && event.target.closest && event.target.closest("textarea, input")) return;
     if (event.key === "ArrowRight") {
       event.preventDefault();
       go(1);
